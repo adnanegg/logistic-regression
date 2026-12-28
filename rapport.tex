@@ -29,13 +29,32 @@
   commentstyle=\color{black!55},xleftmargin=4pt,xrightmargin=4pt,
   literate={é}{{\'e}}1 {è}{{\`e}}1}
 
-\title{\textbf{La régression logistique}\\[4pt]
-  \large Prédire l'achat sur un site e-commerce}
-\author{[Prénom Nom 1] \and [Prénom Nom 2]}
-\date{Examen final Data Science \& IA}
+\hypersetup{pdftitle={La régression logistique},pdfauthor={Benabdellah Othmane, El Jebbari Adnane}}
 
 \begin{document}
-\maketitle
+
+\begin{titlepage}
+  \centering
+  \includegraphics[width=5cm]{logo_emg.png}\par
+  \vspace{2.8cm}
+  {\large Examen final Data Science \& IA\par}
+  \vspace{0.8cm}
+  \rule{\linewidth}{0.6pt}\par
+  \vspace{0.6cm}
+  {\Huge\bfseries La régression logistique\par}
+  \vspace{0.4cm}
+  {\Large Prédire l'achat sur un site e-commerce\par}
+  \vspace{0.6cm}
+  \rule{\linewidth}{0.6pt}\par
+  \vspace{2.2cm}
+  {\large
+  \begin{tabular}{@{}l@{\hspace{1.2cm}}l@{}}
+    \textbf{Réalisé par :} & Benabdellah Othmane \\
+                           & El Jebbari Adnane \\[10pt]
+    \textbf{Prof. :}       & Halima Benarafa \\
+  \end{tabular}\par}
+  \vfill
+\end{titlepage}
 
 \begin{abstract}
 La régression logistique estime la probabilité qu'une observation appartienne à une classe. Nous l'appliquons à 12\,205 sessions de navigation sur un site marchand, dont 15,6~\% se terminent par un achat. Sur le jeu de test, le modèle atteint une \emph{average precision} de 0,692, contre 0,156 pour une prédiction au hasard, et ses probabilités sont globalement bien calibrées. Pour une simple décision oui/non, il ne fait pourtant pas significativement mieux qu'une règle à une seule variable (F1 de 0,677 contre 0,670). Son apport est de fournir une probabilité, donc de classer les sessions et de choisir un seuil. Enfin, notre version codée avec NumPy retrouve les coefficients de scikit-learn à moins de 0,0001 près.
