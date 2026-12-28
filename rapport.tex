@@ -1,0 +1,395 @@
+% Compilation : pdflatex rapport.tex (deux fois), ou latexmk -pdf rapport.tex
+% Sur Overleaf : importer ce fichier et le dossier figures/
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{icomma}              % virgule décimale correcte en mode mathématique
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\addto\captionsfrench{\def\tablename{Tableau}}
+\graphicspath{{figures/}}
+\captionsetup{labelfont=bf,font=small}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\lstset{language=Python,basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,
+  backgroundcolor=\color{black!4},frame=single,rulecolor=\color{black!15},
+  commentstyle=\color{black!55},xleftmargin=4pt,xrightmargin=4pt,
+  literate={é}{{\'e}}1 {è}{{\`e}}1}
+
+\title{\textbf{La régression logistique}\\[4pt]
+  \large Prédire l'achat sur un site e-commerce}
+\author{[Prénom Nom 1] \and [Prénom Nom 2]}
+\date{Examen final Data Science \& IA}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+La régression logistique estime la probabilité qu'une observation appartienne à une classe. Nous l'appliquons à 12\,205 sessions de navigation sur un site marchand, dont 15,6~\% se terminent par un achat. Sur le jeu de test, le modèle atteint une \emph{average precision} de 0,692, contre 0,156 pour une prédiction au hasard, et ses probabilités sont globalement bien calibrées. Pour une simple décision oui/non, il ne fait pourtant pas significativement mieux qu'une règle à une seule variable (F1 de 0,677 contre 0,670). Son apport est de fournir une probabilité, donc de classer les sessions et de choisir un seuil. Enfin, notre version codée avec NumPy retrouve les coefficients de scikit-learn à moins de 0,0001 près.
+\end{abstract}
+
+\section{Principe de l'algorithme}
+
+\subsection{Du score à la probabilité}
+
+On cherche à prédire une variable $y$ qui vaut 0 ou 1. Une régression linéaire ne convient pas, car elle peut produire des valeurs négatives ou supérieures à 1. La régression logistique, formalisée par Cox~\cite{cox1958}, calcule d'abord un score linéaire, puis le ramène entre 0 et 1 avec la fonction sigmoïde :
+\begin{equation}
+  z = w^\top x + b, \qquad p = P(y=1 \mid x) = \sigma(z) = \frac{1}{1+e^{-z}}.
+  \label{eq:sigmoide}
+\end{equation}
+En inversant cette formule, on voit que c'est le \textbf{logit}, c'est-à-dire le logarithme de la cote, qui est linéaire :
+\begin{equation}
+  \ln\left(\frac{p}{1-p}\right) = w^\top x + b.
+\end{equation}
+Cela rend les coefficients lisibles. Quand $x_j$ augmente d'une unité et que le reste ne change pas, la cote $p/(1-p)$ est multipliée par $e^{w_j}$, appelé \emph{odds ratio}~\cite{hosmer2013}. On prédit la classe 1 quand $p$ dépasse un seuil. La frontière de décision est alors une droite, ou un hyperplan s'il y a plus de deux variables.
+
+\subsection{Apprentissage des coefficients}
+
+On choisit $w$ et $b$ pour rendre les observations les plus vraisemblables possible. Cela revient à minimiser la \emph{log-loss}, ou entropie croisée :
+\begin{equation}
+  J(w, b) = -\frac{1}{n}\sum_{i=1}^{n}\bigl[y_i \ln p_i + (1-y_i)\ln(1-p_i)\bigr].
+\end{equation}
+Se tromper avec assurance coûte très cher : si $y=1$ et que $p$ tend vers 0, le terme $-\ln p$ tend vers l'infini. Les dérivées sont simples :
+\begin{equation}
+  \frac{\partial J}{\partial w} = \frac{1}{n}\sum_{i=1}^{n}(p_i-y_i)\,x_i,
+  \qquad
+  \frac{\partial J}{\partial b} = \frac{1}{n}\sum_{i=1}^{n}(p_i-y_i).
+  \label{eq:gradient}
+\end{equation}
+Il n'existe pas de formule directe pour la solution, contrairement aux moindres carrés. Mais $J$ est convexe : une descente de gradient avec un pas adapté ne peut pas rester bloquée dans un minimum local~\cite{hastie2009}.
+
+\subsection{Régularisation}
+
+Pour limiter le surapprentissage, on ajoute une pénalité sur la taille des coefficients. Avec la pénalité L2 et les notations de scikit-learn, on minimise :
+\begin{equation}
+  n\,J(w, b) + \frac{1}{2C}\lVert w\rVert^2.
+  \label{eq:penalite}
+\end{equation}
+Plus $C$ est petit, plus la pénalité est forte et plus les coefficients sont ramenés vers 0. La constante $b$ n'est pas pénalisée.
+
+\section{Exemple calculé à la main}
+
+Cinq visiteurs ont vu 1, 2, 3, 4 et 5 pages produit. Seuls le troisième et le cinquième ont acheté. On centre la variable, $x = \text{pages} - 3$, et on part de $w = 0$ et $b = 0$, avec un pas $\eta = 1$ et sans pénalité.
+
+\paragraph{Itération 1.} Tous les scores valent 0, donc toutes les probabilités valent $\sigma(0)=0,5$.
+
+\begin{center}
+\begin{tabular}{cccccc}
+\toprule
+Pages & $x$ & $y$ & $p$ & $p-y$ & $(p-y)\,x$ \\
+\midrule
+1 & $-2$ & 0 & $0,5$ & $0,5$  & $-1,0$ \\
+2 & $-1$ & 0 & $0,5$ & $0,5$  & $-0,5$ \\
+3 & $0$  & 1 & $0,5$ & $-0,5$ & $0$ \\
+4 & $1$  & 0 & $0,5$ & $0,5$  & $0,5$ \\
+5 & $2$  & 1 & $0,5$ & $-0,5$ & $-1,0$ \\
+\midrule
+\textbf{Somme} & & & & $\mathbf{0,5}$ & $\mathbf{-2,0}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Le coût initial est $J=\ln 2 = 0,693$. D'après~\eqref{eq:gradient}, les gradients sont $\partial J/\partial w = -2/5 = -0,4$ et $\partial J/\partial b = 0,5/5 = 0,1$. On avance dans le sens opposé :
+\[
+  w = 0 - 1\times(-0,4) = 0,4, \qquad b = 0 - 1\times 0,1 = -0,1.
+\]
+
+\paragraph{Vérification.} Pour le cinquième visiteur, $z = 0,4\times 2 - 0,1 = 0,7$, donc $p=\sigma(0,7)=0,668$. La probabilité est passée de 0,5 à 0,668 et il a bien acheté : le modèle progresse. Le coût total descend à 0,563, puis à 0,523 à l'itération suivante.
+
+\paragraph{À convergence,} on obtient $w = 1,090$ et $b=-0,623$ (figure~\ref{fig:sigmoide}). L'odds ratio vaut $e^{1,090} = 2,98$ : chaque page supplémentaire multiplie la cote d'achat par environ 3. La probabilité dépasse 0,5 à partir de $3 + 0,623/1,090 = 3,57$ pages. Le modèle se trompe donc sur les visiteurs 3 et 4. Au moins une erreur est inévitable : aucun seuil unique ne sépare ces données.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.62\linewidth]{1_sigmoide.png}
+  \caption{Sigmoïde de l'exemple après une itération et à convergence.}
+  \label{fig:sigmoide}
+\end{figure}
+
+\section{Données et préparation}
+
+\subsection{Le jeu de données}
+
+Nous utilisons \emph{Online Shoppers Purchasing Intention}, publié par Sakar et al.~\cite{sakar2019} et diffusé par l'UCI Machine Learning Repository sous licence CC BY 4.0~\cite{uci468}. Il contient 12\,330 sessions, 17 variables explicatives (tableau~\ref{tab:variables}) et une cible, \code{Revenue}, qui indique si la session s'est terminée par un achat. Il n'y a aucune valeur manquante.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Variables explicatives.}
+\label{tab:variables}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{6.2cm}lY}
+\toprule
+Variables & Type & Signification \\
+\midrule
+\code{Administrative}, \code{Informational}, \code{ProductRelated} & compteurs & nombre de pages vues, par type de page \\
+les mêmes avec \code{_Duration} & durées & temps passé sur ces pages \\
+\code{BounceRates}, \code{ExitRates} & taux & taux moyens de rebond et de sortie des pages vues \\
+\code{PageValues} & montant & valeur moyenne des pages vues avant une transaction \\
+\code{SpecialDay} & 0 à 1 & proximité d'une fête (Saint-Valentin, etc.) \\
+\code{Month}, \code{VisitorType}, \code{OperatingSystems}, \code{Browser}, \code{Region}, \code{TrafficType} & catégories & contexte de la visite \\
+\code{Weekend} & binaire & visite le week-end \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Nous avons retiré 125 lignes strictement identiques à une autre, pour qu'une même ligne ne se retrouve pas à la fois dans l'entraînement et dans le test. Il reste \textbf{12\,205 sessions, dont 1\,908 achats (15,6~\%)}. Les classes sont donc déséquilibrées, ce qui guide le choix des mesures.
+
+Nous avons réservé 20~\% des données au test (2\,441 sessions, tirage stratifié). L'exploration et tous les réglages ont été faits sur les 9\,764 autres.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.92\linewidth]{2_exploration.png}
+  \caption{Part des sessions avec achat dans le jeu d'entraînement.}
+  \label{fig:exploration}
+\end{figure}
+
+\code{PageValues} est de loin la variable la plus parlante (figure~\ref{fig:exploration}) : 56~\% d'achats quand elle est positive, 4~\% quand elle est nulle. Nous en tirons une référence exigeante pour l'évaluation, et une question critique traitée dans la section~\ref{sec:limites}.
+
+\subsection{Préparation}
+
+\begin{itemize}
+  \item \textbf{Logarithme} $\ln(1+x)$ sur les variables numériques. Les durées et les compteurs sont très étalés : la durée sur les pages produit a une médiane de 609 et un maximum de 63\,974. Or le modèle suppose un effet linéaire sur le logit. En validation croisée, cette étape fait passer l'\emph{average precision} de 0,637 à 0,683.
+  \item \textbf{Standardisation}, car la pénalité L2 compare des coefficients entre eux, ce qui demande une échelle commune.
+  \item \textbf{Encodage one-hot} des catégories. \code{Browser} ou \code{Region} sont des codes : la région 4 n'est pas \og deux fois \fg{} la région 2.
+\end{itemize}
+
+Ces étapes sont placées dans un \code{Pipeline} scikit-learn~\cite{pedregosa2011}. Elles sont ainsi apprises uniquement sur les données d'entraînement de chaque pli, ce qui évite toute fuite vers la validation.
+
+\section{Implémentation avec scikit-learn}
+
+Le tableau~\ref{tab:parametres} détaille chaque paramètre utilisé. Après encodage, le modèle a 52 coefficients et une constante.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Paramètres du modèle et de l'encodeur \code{OneHotEncoder}.}
+\label{tab:parametres}
+\begin{tabularx}{\linewidth}{llY}
+\toprule
+Paramètre & Valeur & Rôle et justification \\
+\midrule
+\code{C} & 0,01 & inverse de la force de la pénalité ; réglé ci-dessous \\
+pénalité & L2 (par défaut) & réduit les coefficients sans les annuler ; stable avec des variables corrélées, comme \code{BounceRates} et \code{ExitRates} (corrélation de 0,91) \\
+\code{solver} & \code{"lbfgs"} & méthode quasi-Newton, rapide pour une pénalité L2 et des données de cette taille \\
+\code{max_iter} & 2000 & plafond d'itérations, assez haut pour converger \\
+\code{class_weight} & \code{None} & conserve les vraies proportions et donc des probabilités fiables \\
+\midrule
+\code{drop} & \code{"first"} & une modalité sert de référence \\
+\code{min_frequency} & 100 & regroupe les modalités vues moins de 100 fois \\
+\code{handle_unknown} & \code{"infrequent_if_exist"} & range une modalité inconnue dans ce groupe \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Réglage de \texorpdfstring{$C$}{C}}
+
+Nous avons testé dix valeurs de $C$, de 0,0001 à 100, par \textbf{validation croisée stratifiée à 5 plis}. L'échelle est logarithmique car l'effet de $C$ est multiplicatif. Le critère est l'\emph{average precision}, qui se concentre sur la classe rare et ne dépend d'aucun seuil.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.66\linewidth]{3_reglage_C.png}
+  \caption{Performance en validation croisée selon $C$. La bande représente plus ou moins une erreur standard.}
+  \label{fig:reglage}
+\end{figure}
+
+Le meilleur score est obtenu pour $C=0,1$ (0,6845), mais la courbe est presque plate à partir de 0,03 (figure~\ref{fig:reglage}). Nous appliquons donc la \textbf{règle d'une erreur standard}~\cite{hastie2009} : parmi les valeurs dont le score reste à moins d'une erreur standard du meilleur, on prend la plus régularisée. On obtient $C = 0,01$ (0,6802).
+
+Ce plateau est instructif. Avec 9\,764 sessions pour 52 coefficients, le modèle surapprend très peu : c'est une pénalité trop forte qui dégrade les résultats, pas une pénalité trop faible.
+
+\subsection{Choix du seuil}
+
+Le seuil de 0,5 n'est pas adapté à une classe rare. Nous avons retenu celui qui maximise le F1 sur les prédictions hors pli de l'entraînement : \textbf{0,24}. Le F1 hors pli passe ainsi de 0,597 à 0,670.
+
+\section{Évaluation}
+
+\subsection{Choix des mesures}
+
+\begin{itemize}
+  \item \textbf{L'exactitude est trompeuse ici} : ne jamais prédire d'achat donne déjà 84,4~\%.
+  \item \textbf{Précision, rappel et F1} : parmi les achats prédits, combien sont réels ? Parmi les achats réels, combien sont trouvés ? Le F1 résume les deux.
+  \item \textbf{Average precision (AP)} : résume la courbe précision-rappel sur tous les seuils. Elle est plus parlante que la courbe ROC quand la classe positive est rare~\cite{saito2015}. Le hasard donne 0,156.
+  \item \textbf{ROC-AUC} : probabilité qu'une session avec achat reçoive un score plus élevé qu'une session sans achat. Nous la donnons car elle est très utilisée.
+  \item \textbf{Log-loss et score de Brier} : jugent la qualité des probabilités elles-mêmes, ce qui est la raison d'être de cet algorithme. Plus ils sont bas, mieux c'est.
+\end{itemize}
+
+\subsection{Résultats sur le test}
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\caption{Résultats sur les 2\,441 sessions de test.}
+\label{tab:resultats}
+\begin{tabular}{lcccccccc}
+\toprule
+Modèle & Exact. & Préc. & Rappel & F1 & AP & ROC-AUC & Log-loss & Brier \\
+\midrule
+Classe majoritaire & 0,844 & 0 & 0 & 0 & 0,156 & 0,500 & 0,434 & 0,132 \\
+Règle \code{PageValues > 0} & 0,875 & 0,571 & 0,812 & 0,670 & 0,493 & 0,849 & 0,277 & 0,083 \\
+Rég. logistique, seuil 0,5 & 0,896 & 0,709 & 0,568 & 0,631 & 0,692 & 0,919 & 0,252 & 0,075 \\
+\textbf{Rég. logistique, seuil 0,24} & 0,887 & 0,612 & 0,757 & \textbf{0,677} & \textbf{0,692} & \textbf{0,919} & \textbf{0,252} & \textbf{0,075} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Au seuil 0,24, le modèle trouve 289 des 382 achats et déclenche 183 fausses alertes. La règle en trouve 310, avec 233 fausses alertes. Côté probabilités, la calibration est bonne dans l'ensemble (figure~\ref{fig:evaluation}), avec une légère sous-estimation autour de 0,3 : 36~\% d'achats observés pour 28~\% prédits.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{4_evaluation.png}
+  \caption{Courbe précision-rappel et calibration sur le jeu de test.}
+  \label{fig:evaluation}
+\end{figure}
+
+\subsection{Comparaison avec les références}
+
+Le modèle dépasse largement la classe majoritaire. Face à la règle simple, le bilan est plus nuancé. Nous avons estimé les écarts par bootstrap, avec 1\,000 rééchantillonnages du test (tableau~\ref{tab:bootstrap}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Écarts entre le modèle (seuil 0,24) et la règle \code{PageValues > 0}.}
+\label{tab:bootstrap}
+\begin{tabular}{lccl}
+\toprule
+Mesure & Modèle $-$ règle & Intervalle à 95~\% & Conclusion \\
+\midrule
+F1 & $+0,007$ & $[-0,010 \,;\, +0,023]$ & non significatif \\
+AP & $+0,201$ & $[+0,164 \,;\, +0,238]$ & modèle meilleur \\
+Log-loss & $-0,026$ & $[-0,037 \,;\, -0,016]$ & modèle meilleur \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Pour une décision binaire, le modèle ne fait pas significativement mieux que la règle.} La figure~\ref{fig:evaluation} le confirme : le point de la règle est posé sur la courbe du modèle. L'avantage du modèle est de couvrir toute la courbe. Si l'action commerciale est coûteuse, on peut viser une forte précision ; si elle est gratuite, un fort rappel. La règle ne propose qu'un seul compromis. Cela explique aussi une partie de l'écart d'AP, puisque la règle n'a que deux niveaux de score.
+
+\subsection{Faut-il rééquilibrer les classes ?}
+
+L'option \code{class_weight="balanced"} est souvent conseillée dans ce cas. Nous l'avons testée : le F1 est presque identique (0,679), mais la probabilité moyenne prédite monte à 0,328 alors que le taux réel est de 0,156. La log-loss se dégrade de 0,252 à 0,381. Ce constat rejoint celui de van den Goorbergh et al.~\cite{goorbergh2022} : le rééquilibrage abîme les probabilités, et déplacer le seuil suffit.
+
+\subsection{Lecture des coefficients}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.72\linewidth]{5_coefficients.png}
+  \caption{Les dix coefficients les plus grands en valeur absolue.}
+  \label{fig:coefficients}
+\end{figure}
+
+\code{PageValues} domine (figure~\ref{fig:coefficients}) : un écart-type de plus, en échelle log, multiplie la cote d'achat par 3,48. Le mois de novembre la multiplie par 1,70 par rapport à août, le mois de référence. Un écart-type de plus sur \code{ExitRates} la réduit (facteur 0,73). Ces effets sont des \textbf{associations}, pas des causes. Ils sont aussi atténués par la pénalité, et partagés entre variables corrélées comme \code{BounceRates} et \code{ExitRates}.
+
+\section{Limites et domaine d'utilisation}
+\label{sec:limites}
+
+\subsection{Limites observées sur nos données}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Effet de \code{PageValues} et comparaison avec un modèle non linéaire.}
+\label{tab:limites}
+\begin{tabular}{lccc}
+\toprule
+Modèle & AP (validation croisée) & AP (test) & ROC-AUC (test) \\
+\midrule
+Régression logistique & 0,680 & 0,692 & 0,919 \\
+Régression logistique sans \code{PageValues} & 0,338 & 0,349 & 0,761 \\
+Gradient boosting (arbres) & 0,751 & 0,759 & 0,937 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Dépendance à une variable discutable.} \code{PageValues} est calculée par Google Analytics à partir des transactions. Si sa valeur n'est connue qu'après l'achat, elle contient une partie de la réponse. Les données ne permettent pas de trancher. Sans elle, l'AP tombe à 0,349 (tableau~\ref{tab:limites}) : c'est l'estimation prudente pour un usage en temps réel.
+  \item \textbf{Linéarité.} Un modèle à arbres, sans recherche d'hyperparamètres, atteint une AP de 0,759. Il capte des seuils et des interactions que la régression logistique ignore, sauf si on les ajoute à la main.
+  \item \textbf{Portée.} Les données viennent d'un seul site, sur un an. Le découpage est aléatoire et non chronologique : la performance sur une année future pourrait être plus faible.
+\end{itemize}
+
+\subsection{Limites générales}
+
+\begin{itemize}
+  \item \textbf{Séparation parfaite.} Si les classes sont exactement séparables, le maximum de vraisemblance n'existe pas et les coefficients divergent~\cite{albert1984}. Nous le vérifions sur quatre points séparables : $w$ passe de 1,01 pour $C=1$ à 12,02 pour $C=10^6$. La régularisation règle le problème.
+  \item \textbf{Variables corrélées.} La prédiction reste bonne, mais les coefficients pris un par un deviennent instables.
+  \item \textbf{Valeurs extrêmes et échelles.} Elles pèsent sur le score linéaire, d'où le logarithme et la standardisation.
+\end{itemize}
+
+\subsection{Quand l'utiliser, quand l'éviter}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{YY}
+\toprule
+\textbf{À utiliser quand} & \textbf{À éviter quand} \\
+\midrule
+on a besoin d'une probabilité, pas seulement d'une classe & les relations sont fortement non linéaires et la performance prime \\
+il faut expliquer la décision (santé, crédit) & les données sont des images, du son ou du texte bruts \\
+on a peu de données ou besoin d'un modèle rapide & les interactions sont nombreuses et inconnues \\
+on veut une référence avant un modèle complexe & les observations sont dépendantes (mesures répétées), sans adaptation du modèle \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Bonus : implémentation avec NumPy}
+
+Nous avons codé une classe \code{RegressionLogistiqueNumPy} qui applique la descente de gradient~\eqref{eq:gradient} à l'objectif pénalisé~\eqref{eq:penalite}, divisé par $n$. Le cœur de l'algorithme tient en quelques lignes :
+
+\begin{lstlisting}
+erreur = self.sigmoide(X @ self.w + self.b) - y      # p - y
+grad_w = X.T @ erreur / n + self.w / (self.C * n)    # pénalité sur w, pas sur b
+grad_b = erreur.mean()
+self.w -= self.pas * grad_w
+self.b -= self.pas * grad_b
+\end{lstlisting}
+
+Le pas vaut 0,5 et l'algorithme s'arrête quand toutes les composantes du gradient sont inférieures à $10^{-6}$ en valeur absolue. La log-loss est calculée sous la forme $\ln(1+e^{z})-yz$, qui évite de calculer $\ln(0)$.
+
+\begin{table}[htbp]
+\centering\small
+\caption{NumPy et scikit-learn sur les mêmes données ($C=0,01$).}
+\label{tab:numpy}
+\begin{tabular}{lc}
+\toprule
+Comparaison & Résultat \\
+\midrule
+Écart maximal sur les 52 coefficients & $6,5\times10^{-5}$ \\
+Écart maximal sur les probabilités du test & $2,9\times10^{-5}$ \\
+Prédictions identiques au seuil 0,24 & 100~\% \\
+Itérations (NumPy / scikit-learn) & 3\,037 / 39 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.92\linewidth]{6_numpy.png}
+  \caption{Convergence de notre version et comparaison des coefficients.}
+  \label{fig:numpy}
+\end{figure}
+
+Les deux versions trouvent la même solution (tableau~\ref{tab:numpy} et figure~\ref{fig:numpy}), ce qui est attendu puisque le problème est convexe. La différence est la vitesse de convergence : la descente de gradient n'utilise que la pente, alors que L-BFGS approche aussi la courbure et a besoin d'environ 80 fois moins d'itérations.
+
+\section{Conclusion}
+
+La régression logistique est simple, rapide et explicable, et ses probabilités sont globalement fiables sur nos données. Notre étude montre aussi l'intérêt d'une référence exigeante : face à la seule classe majoritaire, le modèle aurait semblé excellent, alors qu'une règle d'une ligne fait presque aussi bien pour décider. Deux suites seraient utiles : vérifier auprès du site à quel moment \code{PageValues} est connue, et tester le modèle sur une période postérieure.
+
+\begin{thebibliography}{10}
+\bibitem{cox1958} D.~R. Cox, \og The regression analysis of binary sequences \fg, \emph{Journal of the Royal Statistical Society, Series B}, vol.~20, n\textsuperscript{o}~2, p.~215-242, 1958.
+\bibitem{hosmer2013} D.~W. Hosmer, S. Lemeshow et R.~X. Sturdivant, \emph{Applied Logistic Regression}, 3\ieme{} éd., Wiley, 2013. \href{https://doi.org/10.1002/9781118548387}{doi:10.1002/9781118548387}
+\bibitem{hastie2009} T. Hastie, R. Tibshirani et J. Friedman, \emph{The Elements of Statistical Learning}, 2\ieme{} éd., Springer, 2009. \href{https://doi.org/10.1007/978-0-387-84858-7}{doi:10.1007/978-0-387-84858-7}
+\bibitem{sakar2019} C.~O. Sakar, S.~O. Polat, M. Katircioglu et Y. Kastro, \og Real-time prediction of online shoppers' purchasing intention using multilayer perceptron and LSTM recurrent neural networks \fg, \emph{Neural Computing and Applications}, vol.~31, p.~6893-6908, 2019. \href{https://doi.org/10.1007/s00521-018-3523-0}{doi:10.1007/s00521-018-3523-0}
+\bibitem{uci468} UCI Machine Learning Repository, \emph{Online Shoppers Purchasing Intention Dataset}, jeu n\textsuperscript{o}~468. \url{https://archive.ics.uci.edu/dataset/468}
+\bibitem{pedregosa2011} F. Pedregosa et al., \og Scikit-learn: Machine Learning in Python \fg, \emph{Journal of Machine Learning Research}, vol.~12, p.~2825-2830, 2011.
+\bibitem{saito2015} T. Saito et M. Rehmsmeier, \og The Precision-Recall Plot Is More Informative than the ROC Plot When Evaluating Binary Classifiers on Imbalanced Datasets \fg, \emph{PLOS ONE}, vol.~10, n\textsuperscript{o}~3, e0118432, 2015. \href{https://doi.org/10.1371/journal.pone.0118432}{doi:10.1371/journal.pone.0118432}
+\bibitem{goorbergh2022} R. van den Goorbergh, M. van Smeden, D. Timmerman et B. Van Calster, \og The harm of class imbalance corrections for risk prediction models: illustration and simulation using logistic regression \fg, \emph{JAMIA}, vol.~29, n\textsuperscript{o}~9, p.~1525-1534, 2022. \href{https://doi.org/10.1093/jamia/ocac093}{doi:10.1093/jamia/ocac093}
+\bibitem{albert1984} A. Albert et J.~A. Anderson, \og On the existence of maximum likelihood estimates in logistic regression models \fg, \emph{Biometrika}, vol.~71, n\textsuperscript{o}~1, p.~1-10, 1984. \href{https://doi.org/10.1093/biomet/71.1.1}{doi:10.1093/biomet/71.1.1}
+\bibitem{cours} Cours Data Science \& IA, partie 2.
+\end{thebibliography}
+
+\end{document}
