@@ -1,0 +1,560 @@
+% Présentation de soutenance (Beamer, thème Metropolis aux couleurs de l'EMG)
+% Compilation : latexmk -pdf presentation.tex
+% Sur Overleaf : importer ce fichier et figures/logo_emg.png
+\documentclass[aspectratio=169,11pt]{beamer}
+
+% Pour imprimer les notes de l'orateur sous chaque diapo, décommenter :
+% \setbeameroption{show notes}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usetheme[progressbar=frametitle,numbering=fraction,sectionpage=none,block=fill]{metropolis}
+\IfFileExists{FiraSans.sty}{\usepackage[sfdefault,lining]{FiraSans}}{}
+\IfFileExists{FiraMono.sty}{\usepackage[scaled=.85]{FiraMono}}{}
+\usepackage{amsmath,icomma,booktabs,listings}
+\usepackage{appendixnumberbeamer}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{positioning,arrows.meta}
+
+% --- Couleurs du logo ---
+\definecolor{bleu}{HTML}{175AA0}
+\definecolor{jaune}{HTML}{FDCC38}
+\definecolor{gris}{HTML}{6B6D6F}
+\definecolor{orange}{HTML}{E8641B}
+\setbeamercolor{normal text}{fg=black!85,bg=white}
+\setbeamercolor{frametitle}{bg=bleu,fg=white}
+\setbeamercolor{progress bar}{fg=jaune,bg=bleu!25}
+\setbeamercolor{title separator}{fg=jaune}
+\setbeamercolor{alerted text}{fg=orange!85!black}
+\setbeamercolor{block title}{bg=bleu!14,fg=bleu!80!black}
+\setbeamercolor{block body}{bg=bleu!5}
+\setbeamercolor{palette primary}{bg=bleu,fg=white}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{subtitle}{size=\large}
+\makeatletter
+\setlength{\metropolis@progressinheadfoot@linewidth}{1.5pt}
+\setlength{\metropolis@titleseparator@linewidth}{1.5pt}
+\makeatother
+\setbeamertemplate{itemize item}{\color{bleu}\small$\blacktriangleright$}
+
+% --- Graphiques ---
+\pgfplotsset{
+  every axis/.append style={
+    axis lines=left, axis line style={gris,-}, tick style={gris}, tick align=outside,
+    label style={font=\small}, tick label style={font=\footnotesize,/pgf/number format/use comma},
+    legend style={draw=none,fill=none,font=\footnotesize}, legend cell align=left,
+    ymajorgrids, grid style={black!8}}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\chiffre}[2]{{\usebeamercolor[fg]{structure}\color{bleu}\Huge\bfseries #1}\\[2pt]{\small #2}}
+\lstset{language=Python,basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,
+  backgroundcolor=\color{bleu!5},commentstyle=\color{gris},
+  literate={é}{{\'e}}1}
+
+\title{La régression logistique}
+\subtitle{Prédire l'achat sur un site e-commerce}
+\author{Benabdellah Othmane \quad$\cdot$\quad El Jebbari Adnane}
+\date{Prof. : Halima Benarafa \quad$\cdot$\quad Examen final Data Science \& IA}
+\titlegraphic{\hfill\includegraphics[height=2.3cm]{figures/logo_emg.png}}
+
+\begin{document}
+
+\maketitle
+\note{Se présenter, annoncer le sujet : la régression logistique, appliquée à la prédiction d'achat en ligne.}
+
+\begin{frame}{Un visiteur arrive sur un site : va-t-il acheter ?}
+  \begin{columns}[t]
+    \column{.31\textwidth}\centering \chiffre{12\,205}{sessions de navigation\\(125 doublons retirés)}
+    \column{.31\textwidth}\centering \chiffre{17}{variables : pages vues,\\durées, mois, navigateur…}
+    \column{.31\textwidth}\centering \chiffre{15,6~\%}{des sessions se terminent\\par un achat}
+  \end{columns}
+  \vspace{1cm}
+  \begin{itemize}
+    \item Réponse binaire : achat (1) ou pas d'achat (0)
+    \item On veut une \textbf{probabilité}, pas seulement un oui ou un non
+    \item Source : \emph{Online Shoppers Purchasing Intention}, UCI (Sakar et al., 2019)
+  \end{itemize}
+  \note{Insister sur le déséquilibre des classes : il va décider du choix des mesures.}
+\end{frame}
+
+\begin{frame}{Plan}
+  \begin{enumerate}
+    \setlength{\itemsep}{7pt}
+    \item L'algorithme, avec un exemple calculé à la main
+    \item Les données et le modèle scikit-learn
+    \item Le réglage de l'hyperparamètre $C$
+    \item L'évaluation, face à deux références
+    \item Les limites de l'algorithme
+    \item Bonus : notre version avec NumPy
+  \end{enumerate}
+\end{frame}
+
+\section{L'algorithme}
+
+\begin{frame}{Un score linéaire, transformé en probabilité}
+  \begin{columns}[c]
+    \column{.47\textwidth}
+    \textbf{1. Un score}
+    \[ z = w^\top x + b \]
+    \textbf{2. La sigmoïde le ramène entre 0 et 1}
+    \[ p = \sigma(z) = \frac{1}{1+e^{-z}} \]
+    \textbf{3. Lecture d'un coefficient}\\[3pt]
+    $x_j$ augmente de 1 $\Rightarrow$ la cote $\dfrac{p}{1-p}$ est multipliée par $e^{w_j}$
+    \column{.5\textwidth}
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=5.6cm,xmin=-6,xmax=6,ymin=0,ymax=1.08,
+        xlabel={score $z$},ylabel={probabilité $p$},ytick={0,0.5,1}]
+        \addplot[bleu,very thick,domain=-6:6,samples=100]{1/(1+exp(-x))};
+        \addplot[gris,dashed] coordinates {(-6,0.5)(0,0.5)(0,0)};
+      \end{axis}
+    \end{tikzpicture}
+  \end{columns}
+  \note{Pourquoi pas une régression linéaire ? Elle peut donner des valeurs négatives ou supérieures à 1.
+  C'est le logarithme de la cote (logit) qui est linéaire.}
+\end{frame}
+
+\begin{frame}{Apprendre, c'est minimiser la log-loss}
+  \[ J(w, b) = -\frac{1}{n}\sum_{i=1}^{n}\bigl[y_i \ln p_i + (1-y_i)\ln(1-p_i)\bigr] \]
+  \begin{columns}[T]
+    \column{.47\textwidth}
+    \begin{block}{Descente de gradient}
+      \[ \frac{\partial J}{\partial w} = \frac{1}{n}\sum_i (p_i-y_i)\,x_i \]
+      On avance dans le sens opposé au gradient. $J$ est \textbf{convexe} : pas de piège de minimum local.
+    \end{block}
+    \column{.47\textwidth}
+    \begin{block}{Régularisation L2}
+      \[ n\,J(w, b) + \frac{1}{2C}\lVert w\rVert^2 \]
+      Petit $C$ : forte pénalité, coefficients ramenés vers 0. Elle limite le surapprentissage.
+    \end{block}
+  \end{columns}
+  \note{Le gradient se lit « erreur fois variable ». Se tromper avec assurance coûte très cher : -ln(p) tend vers l'infini.
+  Démonstration du gradient en annexe.}
+\end{frame}
+
+\begin{frame}{Exemple à la main : une itération}
+  Cinq visiteurs, $x = \text{pages vues} - 3$. Départ : $w=b=0$, pas $\eta=1$.
+  \vspace{2pt}
+  \begin{columns}[c]
+    \column{.5\textwidth}
+    \centering\small
+    \begin{tabular}{cccccc}
+      \toprule
+      Pages & $x$ & $y$ & $p$ & $p-y$ & $(p-y)x$ \\
+      \midrule
+      1 & $-2$ & 0 & $0,5$ & $0,5$ & $-1,0$ \\
+      2 & $-1$ & 0 & $0,5$ & $0,5$ & $-0,5$ \\
+      3 & $0$ & 1 & $0,5$ & $-0,5$ & $0$ \\
+      4 & $1$ & 0 & $0,5$ & $0,5$ & $0,5$ \\
+      5 & $2$ & 1 & $0,5$ & $-0,5$ & $-1,0$ \\
+      \midrule
+      \multicolumn{4}{l}{\textbf{Somme}} & $\mathbf{0,5}$ & $\mathbf{-2,0}$ \\
+      \bottomrule
+    \end{tabular}
+    \column{.46\textwidth}
+    \textbf{Gradients} (somme divisée par 5)\\[3pt]
+    pour $w$ : $-0,4$ \qquad pour $b$ : $0,1$
+    \medskip
+
+    \textbf{Mise à jour} (sens opposé)\\[3pt]
+    $w = 0,4 \qquad b=-0,1$
+    \medskip
+
+    \textbf{Vérification, visiteur 5}\\[3pt]
+    $z = 0,4\times 2-0,1 = 0,7$\\[2pt]
+    $p$ passe de $0,5$ à \alert{$0,668$}, et il a acheté.
+    \medskip
+
+    Coût : $0,693 \rightarrow 0,563$
+  \end{columns}
+  \note{Le refaire au tableau si on nous le demande. sigma(0) = 0,5 pour tout le monde au départ ; coût initial = ln 2.}
+\end{frame}
+
+\begin{frame}{À convergence, chaque page vue multiplie la cote par 3}
+  \begin{columns}[c]
+    \column{.55\textwidth}
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=6cm,xmin=0,xmax=7.2,ymin=-0.06,ymax=1.1,
+        xlabel={pages produit vues},ylabel={probabilité d'achat},ytick={0,0.5,1},xtick={1,...,5},
+        axis x line=bottom,legend style={at={(1,0.3)},anchor=east}]
+        \addplot[gris,thick,dashed,domain=0:6.2,samples=60]{1/(1+exp(-(0.4*(x-3)-0.1)))};
+        \addplot[bleu,very thick,domain=0:6.2,samples=80]{1/(1+exp(-(1.0904*(x-3)-0.6227)))};
+        \addplot[only marks,mark=*,mark size=3pt,orange] coordinates {(1,0)(2,0)(3,1)(4,0)(5,1)};
+        \legend{1 itération,convergence,visiteurs}
+      \end{axis}
+    \end{tikzpicture}
+    \column{.42\textwidth}
+    \[ w = 1,090 \qquad b = -0,623 \]
+    \begin{itemize}
+      \setlength{\itemsep}{6pt}
+      \item Odds ratio : $e^{1,090} = \alert{2,98}$
+      \item $p > 0,5$ à partir de \textbf{3,57 pages}
+      \item Deux erreurs : visiteurs 3 et 4. Au moins une est inévitable, car aucun seuil ne sépare ces points.
+    \end{itemize}
+  \end{columns}
+  \note{Question possible : un seuil entre 2 et 3 pages ne ferait qu'une erreur. Pourquoi le modèle en fait deux ?
+  Parce qu'il minimise la log-loss, pas le nombre d'erreurs.}
+\end{frame}
+
+\section{Données et modèle}
+
+\begin{frame}{Une variable domine déjà : \texttt{PageValues}}
+  \begin{columns}[b]
+    \column{.36\textwidth}
+    \centering\small Achats (\%) selon \code{PageValues}\\[4pt]
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=4.7cm,ybar,bar width=26pt,ymin=0,ymax=66,enlarge x limits=0.6,
+        symbolic x coords={nulle,positive},xtick=data,ytick=\empty,axis y line=none,
+        x tick label style={text height=1.6ex,text depth=.5ex},
+        nodes near coords,every node near coord/.append style={font=\small,black}]
+        \addplot[fill=bleu,draw=none] coordinates {(nulle,4)(positive,56)};
+      \end{axis}
+    \end{tikzpicture}
+    \column{.61\textwidth}
+    \centering\small Achats (\%) selon le mois\\[4pt]
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=4.7cm,ybar,bar width=13pt,x tick label style={text height=1.6ex,text depth=.5ex},ymin=0,ymax=30,enlarge x limits=0.07,
+        symbolic x coords={fév.,mars,mai,juin,juil.,août,sep.,oct.,nov.,déc.},xtick=data,ytick=\empty,axis y line=none,
+        nodes near coords,every node near coord/.append style={font=\footnotesize,black}]
+        \addplot[fill=bleu,draw=none] coordinates {(fév.,2)(mars,11)(mai,11)(juin,10)(juil.,14)(août,17)(sep.,19)(oct.,22)(nov.,25)(déc.,13)};
+      \end{axis}
+    \end{tikzpicture}
+  \end{columns}
+  \vspace{4pt}
+  \code{PageValues} : valeur moyenne des pages vues avant une transaction.\\
+  \alert{Référence exigeante} : prédire « achat » dès qu'elle est positive.
+  \note{Graphiques faits sur le jeu d'entraînement uniquement. Annoncer que cette variable pose aussi un problème, traité dans les limites.}
+\end{frame}
+
+\begin{frame}{Du fichier CSV au modèle}
+  \centering
+  \begin{tikzpicture}[node distance=4mm,
+    b/.style={draw=bleu,fill=bleu!7,rounded corners=2pt,align=center,font=\small,minimum height=12mm,text width=27mm},
+    f/.style={-{Latex},thick,gris}]
+    \node[b](a){Train 80~\%\\Test 20~\%};
+    \node[b,right=of a](l){$\ln(1+x)$ :\\valeurs étalées};
+    \node[b,right=of l](s){Standardisation\\et one-hot};
+    \node[b,right=of s,fill=bleu,text=white](m){Régression\\logistique};
+    \draw[f](a)--(l);\draw[f](l)--(s);\draw[f](s)--(m);
+  \end{tikzpicture}
+
+  \vspace{5mm}
+  \small
+  \begin{tabular}{lll}
+    \toprule
+    Paramètre & Valeur & Pourquoi \\
+    \midrule
+    \code{C} & 0,01 & réglé par validation croisée \\
+    pénalité & L2 & stable avec des variables corrélées \\
+    \code{solver} & \code{lbfgs} & quasi-Newton, rapide avec une pénalité L2 \\
+    \code{max_iter} & 2000 & assez haut pour converger \\
+    \code{class_weight} & \code{None} & garde des probabilités fiables \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{3mm}
+  Le logarithme fait passer l'\emph{average precision} de 0,637 à \textbf{0,683}.
+  \note{Tout est dans un Pipeline : moyennes et modalités apprises sur les plis d'entraînement seulement, donc pas de fuite de données.}
+\end{frame}
+
+\section{Réglage}
+
+\begin{frame}{Régler $C$ : la courbe est presque plate}
+  \begin{columns}[c]
+    \column{.56\textwidth}
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=6.2cm,xmode=log,xmin=0.00006,xmax=200,ymin=0.55,ymax=0.71,
+        xlabel={$C$ (échelle log)},ylabel={average precision},
+        yticklabel style={/pgf/number format/fixed,/pgf/number format/precision=2}]
+        \addplot[bleu,very thick,mark=*,mark size=1.8pt] coordinates {(0.0001,0.5601) (0.001,0.6430) (0.003,0.6667) (0.01,0.6802) (0.03,0.6843) (0.1,0.6845) (0.3,0.6839) (1,0.6832) (10,0.6823) (100,0.6820)};
+        \addplot[gris,dashed] coordinates {(0.00006,0.6754)(200,0.6754)};
+        \addplot[only marks,mark=*,mark size=4pt,orange] coordinates {(0.01,0.6802)};
+        \node[font=\small,anchor=south] at (axis cs:0.01,0.687) {$C=0,01$};
+        \node[font=\footnotesize,gris,anchor=north east] at (axis cs:200,0.674) {meilleur $-$ 1 erreur standard};
+      \end{axis}
+    \end{tikzpicture}
+    \column{.41\textwidth}
+    \begin{itemize}
+      \setlength{\itemsep}{7pt}
+      \item Validation croisée : \textbf{5 plis} stratifiés, 10 valeurs de $C$
+      \item \textbf{Règle d'une erreur standard} : à score équivalent, le plus régularisé
+      \item 9\,764 sessions pour 52 coefficients : \alert{très peu de surapprentissage}
+    \end{itemize}
+  \end{columns}
+  \note{Meilleur score à C = 0,1 (0,6845) ; on retient 0,01 (0,6802). Le jeu de test n'a servi à aucun réglage.}
+\end{frame}
+
+\section{Évaluation}
+
+\begin{frame}{Résultats sur les 2\,441 sessions de test}
+  \centering\small
+  \begin{tabular}{lccccc}
+    \toprule
+    Modèle & Exactitude & Précision & Rappel & F1 & AP \\
+    \midrule
+    Classe majoritaire & 0,844 & 0 & 0 & 0 & 0,156 \\
+    Règle \code{PageValues > 0} & 0,875 & 0,571 & 0,812 & 0,670 & 0,493 \\
+    \textbf{Régression logistique} (seuil 0,24) & 0,887 & 0,612 & 0,757 & \textbf{0,677} & \textbf{0,692} \\
+    \bottomrule
+  \end{tabular}
+  \vspace{5mm}
+  \normalsize
+  \begin{itemize}
+    \setlength{\itemsep}{4pt}
+    \item \textbf{Exactitude trompeuse} : ne jamais prédire d'achat donne déjà 84,4~\%
+    \item \textbf{F1} : équilibre entre précision et rappel, à un seuil donné
+    \item \textbf{Average precision (AP)} : tous les seuils à la fois, adaptée à une classe rare
+    \item \textbf{Seuil 0,24} au lieu de 0,5 : maximise le F1 en validation croisée
+  \end{itemize}
+  \note{289 achats trouvés sur 382, avec 183 fausses alertes. ROC-AUC : 0,919. Log-loss : 0,252. Brier : 0,075.}
+\end{frame}
+
+\begin{frame}{Pour décider, une règle d'une ligne fait presque aussi bien}
+  \begin{columns}[c]
+    \column{.54\textwidth}
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=6cm,xmin=0,xmax=1.03,ymin=0,ymax=1.03,
+        xlabel={rappel},ylabel={précision},xtick={0,0.2,...,1},ytick={0,0.2,...,1},
+        legend style={at={(0.04,0.2)},anchor=south west}]
+        \addplot[bleu,very thick] coordinates {(1.000,0.156) (0.987,0.207) (0.971,0.257) (0.958,0.309) (0.942,0.365) (0.929,0.410) (0.914,0.437) (0.901,0.449) (0.887,0.471) (0.872,0.506) (0.859,0.527) (0.843,0.538) (0.830,0.548) (0.814,0.555) (0.801,0.570) (0.788,0.602) (0.772,0.603) (0.759,0.608) (0.743,0.626) (0.730,0.626) (0.715,0.635) (0.702,0.646) (0.688,0.651) (0.673,0.662) (0.660,0.661) (0.644,0.665) (0.631,0.675) (0.618,0.694) (0.602,0.695) (0.589,0.705) (0.573,0.709) (0.560,0.709) (0.545,0.717) (0.531,0.736) (0.518,0.733) (0.503,0.738) (0.490,0.751) (0.474,0.751) (0.461,0.759) (0.445,0.756) (0.432,0.767) (0.419,0.780) (0.403,0.778) (0.390,0.788) (0.374,0.786) (0.361,0.798) (0.346,0.790) (0.332,0.804) (0.319,0.808) (0.304,0.800) (0.291,0.793) (0.275,0.784) (0.262,0.813) (0.246,0.810) (0.233,0.809) (0.220,0.816) (0.204,0.804) (0.191,0.830) (0.175,0.817) (0.162,0.838) (0.147,0.875) (0.134,0.895) (0.120,0.902) (0.105,0.889) (0.092,0.875) (0.076,0.853) (0.063,0.857) (0.047,0.857) (0.034,0.812) (0.021,0.889)};
+        \addplot[only marks,mark=diamond*,mark size=4.5pt,orange] coordinates {(0.812,0.571)};
+        \addplot[gris,dashed,thick] coordinates {(0,0.156)(1,0.156)};
+        \legend{régression logistique,règle \texttt{PageValues} $>$ 0,hasard}
+      \end{axis}
+    \end{tikzpicture}
+    \column{.43\textwidth}
+    \textbf{Écart modèle $-$ règle} (bootstrap)\\[4pt]
+    {\small\begin{tabular}{@{}lcc@{}}
+      \toprule
+       & Écart & IC à 95~\% \\
+      \midrule
+      F1 & $+0,007$ & $[-0,010\,;\,+0,023]$ \\
+      AP & $+0,201$ & $[+0,164\,;\,+0,238]$ \\
+      \bottomrule
+    \end{tabular}}
+    \vspace{3mm}
+    \begin{itemize}
+      \setlength{\itemsep}{4pt}
+      \item F1 : écart \alert{non significatif}
+      \item La règle n'offre qu'\textbf{un seul compromis}
+      \item Le modèle couvre \textbf{toute la courbe} : on choisit selon le coût de l'action
+    \end{itemize}
+  \end{columns}
+  \note{C'est le résultat le plus important. Ne pas le minimiser : sans cette référence, on aurait cru le modèle excellent.
+  L'écart d'AP vient en partie du fait que la règle n'a que deux niveaux de score.}
+\end{frame}
+
+\begin{frame}{L'intérêt du modèle : des probabilités fiables}
+  \begin{columns}[c]
+    \column{.52\textwidth}
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=6cm,xmin=0,xmax=1.03,ymin=0,ymax=1.03,
+        xlabel={probabilité prédite},ylabel={taux d'achat observé},xtick={0,0.2,...,1},ytick={0,0.2,...,1},
+        legend pos=north west]
+        \addplot[gris,dashed,thick] coordinates {(0,0)(1,1)};
+        \addplot[bleu,very thick,mark=*,mark size=2pt] coordinates {(0.013,0.003) (0.031,0.013) (0.041,0.013) (0.051,0.023) (0.065,0.030) (0.097,0.102) (0.278,0.357) (0.702,0.711)};
+        \addplot[orange,very thick,mark=square*,mark size=2pt] coordinates {(0.045,0.003) (0.099,0.003) (0.136,0.010) (0.177,0.013) (0.237,0.046) (0.353,0.128) (0.642,0.344) (0.934,0.705)};
+        \legend{idéal,notre modèle,rééquilibré}
+      \end{axis}
+    \end{tikzpicture}
+    \column{.45\textwidth}
+    \begin{itemize}
+      \setlength{\itemsep}{8pt}
+      \item Notre modèle suit globalement la diagonale
+      \item \code{class_weight="balanced"} : F1 presque identique (0,679), mais probabilité moyenne de \alert{0,328 au lieu de 0,156}
+      \item Mieux vaut \textbf{déplacer le seuil} que rééquilibrer {\small(van den Goorbergh et al., 2022)}
+    \end{itemize}
+  \end{columns}
+  \note{Légère sous-estimation autour de 0,3 : 36 \% observés pour 28 \% prédits. Log-loss : 0,252 contre 0,381 avec rééquilibrage.}
+\end{frame}
+
+\section{Limites}
+
+\begin{frame}{Les limites sur nos données}
+  \begin{columns}[c]
+    \column{.5\textwidth}
+    \centering\small Average precision sur le test\\[2pt]
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=5.6cm,ybar,bar width=30pt,ymin=0,ymax=0.9,enlarge x limits=0.28,
+        symbolic x coords={sans PV,notre modèle,boosting},xtick={sans PV,notre modèle,boosting},
+        xticklabels={sans\\\texttt{PageValues},notre\\modèle,gradient\\boosting},x tick label style={align=center},
+        ytick=\empty,axis y line=none,bar shift=0pt,
+        nodes near coords={\pgfmathprintnumber[fixed,fixed zerofill,precision=3,use comma]{\pgfplotspointmeta}},
+        every node near coord/.append style={font=\small,black}]
+        \addplot[fill=gris!60,draw=none] coordinates {(sans PV,0.349)};
+        \addplot[fill=bleu,draw=none] coordinates {(notre modèle,0.692)};
+        \addplot[fill=gris!60,draw=none] coordinates {(boosting,0.759)};
+      \end{axis}
+    \end{tikzpicture}
+    \column{.47\textwidth}
+    \textbf{Une variable discutable}\\
+    \code{PageValues} dépend des transactions. Connue seulement après l'achat, ce serait une \alert{fuite d'information}.
+    \medskip
+
+    \textbf{Linéarité}\\
+    Un modèle à arbres capte des seuils et des interactions que le nôtre ignore.
+    \medskip
+
+    \textbf{Portée}\\
+    Un seul site, une seule année.
+  \end{columns}
+  \note{On ne peut pas trancher avec les données : 0,349 est l'estimation prudente pour un usage en temps réel.}
+\end{frame}
+
+\begin{frame}{Quand l'utiliser, quand l'éviter}
+  \begin{columns}[T]
+    \column{.47\textwidth}
+    \begin{block}{À utiliser}
+      \begin{itemize}
+        \setlength{\itemsep}{4pt}
+        \item On a besoin d'une probabilité
+        \item Il faut expliquer la décision (santé, crédit)
+        \item Peu de données, ou modèle rapide
+        \item Référence avant un modèle complexe
+      \end{itemize}
+    \end{block}
+    \column{.47\textwidth}
+    \begin{block}{À éviter}
+      \begin{itemize}
+        \setlength{\itemsep}{4pt}
+        \item Relations très non linéaires
+        \item Images, son ou texte bruts
+        \item Interactions nombreuses et inconnues
+        \item Observations dépendantes
+      \end{itemize}
+    \end{block}
+  \end{columns}
+  \vspace{5mm}
+  \textbf{Piège : la séparation parfaite.} Sans pénalité, les coefficients divergent. Sur 4 points séparables, $w$ passe de 1,01 ($C=1$) à 12,02 ($C=10^6$).
+  \note{Autre limite : avec des variables corrélées, la prédiction reste bonne mais les coefficients deviennent instables.}
+\end{frame}
+
+\section{Bonus}
+
+\begin{frame}[fragile]{Bonus : le même modèle avec NumPy seul}
+\begin{lstlisting}
+erreur = self.sigmoide(X @ self.w + self.b) - y      # p - y
+grad_w = X.T @ erreur / n + self.w / (self.C * n)    # pénalité sur w
+grad_b = erreur.mean()
+self.w -= self.pas * grad_w
+self.b -= self.pas * grad_b
+\end{lstlisting}
+  \vspace{2mm}
+  \begin{columns}[c]
+    \column{.54\textwidth}
+    \small
+    \begin{tabular}{@{}lc@{}}
+      \toprule
+      NumPy face à scikit-learn & \\
+      \midrule
+      Écart max., coefficients & $6,5\times10^{-5}$ \\
+      Écart max., probabilités & $2,9\times10^{-5}$ \\
+      Prédictions identiques & 100~\% \\
+      Itérations & 3\,037 contre 39 \\
+      \bottomrule
+    \end{tabular}
+    \column{.43\textwidth}
+    \textbf{Même solution}, car le problème est convexe.
+    \medskip
+
+    \textbf{Plus lent} : le gradient ne voit que la pente ; L-BFGS approche aussi la courbure.
+  \end{columns}
+  \note{Pas = 0,5 ; arrêt quand toutes les composantes du gradient sont sous 1e-6. La constante b n'est pas pénalisée.}
+\end{frame}
+
+\begin{frame}{À retenir}
+  \begin{enumerate}
+    \setlength{\itemsep}{10pt}
+    \item La régression logistique donne des \textbf{probabilités globalement fiables} et des coefficients lisibles.
+    \item Pour une décision oui/non, elle \alert{ne bat pas significativement} une règle à une variable. Sans cette référence, nous ne l'aurions pas vu.
+    \item Ses résultats dépendent beaucoup de \code{PageValues}, dont il faut vérifier la disponibilité en temps réel.
+  \end{enumerate}
+  \vspace{7mm}
+  \textbf{Suite possible} : tester le modèle sur une période postérieure.
+  \note{Conclure sur le deuxième point, puis ouvrir aux questions.}
+\end{frame}
+
+\begin{frame}[standout]
+  Merci de votre attention\\[6pt]
+  {\normalsize Avez-vous des questions ?}
+\end{frame}
+
+\appendix
+
+\begin{frame}{Annexe : d'où vient le gradient ?}
+  Pour une observation, $J_i = -\,y\ln p - (1-y)\ln(1-p)$ avec $p=\sigma(z)$ et $z=w^\top x+b$.
+  \begin{align*}
+    \frac{dp}{dz} &= p(1-p) \\
+    \frac{dJ_i}{dz} &= \left(-\frac{y}{p}+\frac{1-y}{1-p}\right)p(1-p) = -y(1-p)+(1-y)p = p-y \\
+    \frac{\partial J_i}{\partial w} &= \frac{dJ_i}{dz}\,\frac{\partial z}{\partial w} = (p-y)\,x
+  \end{align*}
+  \textbf{Convexité} : la matrice hessienne $\frac{1}{n}\sum_i p_i(1-p_i)\,x_i x_i^\top$ est semi-définie positive.
+\end{frame}
+
+\begin{frame}{Annexe : les coefficients les plus forts}
+  \begin{columns}[c]
+    \column{.52\textwidth}
+    \small
+    \begin{tabular}{lcc}
+      \toprule
+      Variable & $w_j$ & $e^{w_j}$ \\
+      \midrule
+      \code{PageValues} & $+1,25$ & 3,48 \\
+      \code{Month_Nov} & $+0,53$ & 1,70 \\
+      \code{ExitRates} & $-0,32$ & 0,73 \\
+      \code{Month_May} & $-0,27$ & 0,76 \\
+      \code{Returning_Visitor} & $-0,26$ & 0,77 \\
+      \bottomrule
+    \end{tabular}
+    \column{.45\textwidth}
+    \begin{itemize}
+      \setlength{\itemsep}{6pt}
+      \item Variables numériques : effet d'\textbf{un écart-type}, en échelle log
+      \item Mois : par rapport à août ; visiteur : par rapport à un nouveau visiteur
+      \item Des \alert{associations}, pas des causes
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Annexe : toutes les mesures sur le test}
+  \centering\footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lcccccccc}
+    \toprule
+    Modèle & Exact. & Préc. & Rappel & F1 & AP & ROC-AUC & Log-loss & Brier \\
+    \midrule
+    Classe majoritaire & 0,844 & 0 & 0 & 0 & 0,156 & 0,500 & 0,434 & 0,132 \\
+    Règle \code{PageValues > 0} & 0,875 & 0,571 & 0,812 & 0,670 & 0,493 & 0,849 & 0,277 & 0,083 \\
+    Rég. logistique, seuil 0,5 & 0,896 & 0,709 & 0,568 & 0,631 & 0,692 & 0,919 & 0,252 & 0,075 \\
+    Rég. logistique, seuil 0,24 & 0,887 & 0,612 & 0,757 & 0,677 & 0,692 & 0,919 & 0,252 & 0,075 \\
+    Équilibrée, seuil 0,5 & 0,882 & 0,590 & 0,798 & 0,679 & 0,677 & 0,924 & 0,381 & 0,110 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{6mm}
+
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    Matrice de confusion & Vrais nég. & Faux pos. & Faux nég. & Vrais pos. \\
+    \midrule
+    Rég. logistique, seuil 0,24 & 1\,876 & 183 & 93 & 289 \\
+    Règle \code{PageValues > 0} & 1\,826 & 233 & 72 & 310 \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Références}
+  \footnotesize
+  \begin{itemize}
+    \setlength{\itemsep}{4pt}
+    \item D. R. Cox, \emph{The regression analysis of binary sequences}, J. R. Stat. Soc. B, 20(2), 1958.
+    \item D. W. Hosmer, S. Lemeshow, R. X. Sturdivant, \emph{Applied Logistic Regression}, 3\ieme{} éd., Wiley, 2013.
+    \item T. Hastie, R. Tibshirani, J. Friedman, \emph{The Elements of Statistical Learning}, 2\ieme{} éd., Springer, 2009.
+    \item C. O. Sakar et al., \emph{Real-time prediction of online shoppers' purchasing intention…}, Neural Comput. Appl., 31, 2019. Données : UCI, jeu n\textsuperscript{o} 468.
+    \item T. Saito, M. Rehmsmeier, \emph{The Precision-Recall Plot Is More Informative than the ROC Plot…}, PLOS ONE, 10(3), 2015.
+    \item R. van den Goorbergh et al., \emph{The harm of class imbalance corrections…}, JAMIA, 29(9), 2022.
+    \item A. Albert, J. A. Anderson, \emph{On the existence of maximum likelihood estimates…}, Biometrika, 71(1), 1984.
+  \end{itemize}
+\end{frame}
+
+\end{document}

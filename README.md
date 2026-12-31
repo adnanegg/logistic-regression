@@ -6,6 +6,7 @@ Examen final Data Science & IA : la régression logistique, appliquée à la pr�
 |---|---|
 | `rapport.pdf` | le rapport |
 | `rapport.tex` | source LaTeX du rapport |
+| `presentation.pdf`, `presentation.tex` | diapos de la soutenance (Beamer) |
 | `regression_logistique.ipynb` | le notebook, version NumPy comprise |
 | `data/online_shoppers_intention.csv` | les données |
 | `figures/` | figures produites par le notebook |
@@ -19,13 +20,15 @@ jupyter notebook regression_logistique.ipynb
 
 Durée : moins d'une minute.
 
-## Compiler le rapport
+## Compiler le rapport et les diapos
 
 ```bash
-latexmk -pdf rapport.tex
+latexmk -pdf rapport.tex presentation.tex
 ```
 
-Sur Overleaf : importer `rapport.tex` et le dossier `figures/`.
+Sur Overleaf : importer les fichiers `.tex` et le dossier `figures/`.
+
+Pour afficher les notes de l'orateur dans les diapos, décommenter `\setbeameroption{show notes}` au début de `presentation.tex`.
 
 ## Données
 
