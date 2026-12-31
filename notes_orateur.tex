@@ -1,0 +1,110 @@
+% Notes de l'orateur. Compiler presentation.tex avant : les miniatures viennent de presentation.pdf
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{microtype,graphicx,xcolor,needspace}
+\definecolor{bleu}{HTML}{175AA0}
+\definecolor{orange}{HTML}{C9500F}
+\setlength{\parindent}{0pt}
+\newcommand{\diapo}[4]{% numéro, titre, orateur, texte
+  \par\noindent
+  \begin{minipage}[t]{.31\linewidth}\vspace{0pt}%
+    \fcolorbox{black!25}{white}{\includegraphics[page=#1,width=.94\linewidth]{presentation.pdf}}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.66\linewidth}\vspace{0pt}\setlength{\parskip}{3pt}%
+    {\bfseries\color{bleu}#1. #2}\hfill{\small\bfseries #3}\par #4
+  \end{minipage}\par\vspace{11pt}}
+\newcommand{\question}[2]{\needspace{4\baselineskip}{\bfseries\color{bleu}#1}\par\vspace{2pt}#2\par\vspace{9pt}}
+\begin{document}
+\begin{center}
+  {\LARGE\bfseries\color{bleu} Notes de l'orateur}\\[4pt]
+  La régression logistique --- Benabdellah Othmane et El Jebbari Adnane
+\end{center}
+\textbf{\color{bleu}Othmane} : diapos 1 à 7, puis 16 à 18 (7~min~35). \textbf{\color{orange}Adnane} : diapos 8 à 15 (8~min~00).\\
+Ce texte est un appui pour répéter : dites-le avec vos mots, ne le lisez pas.\par\vspace{12pt}
+\diapo{1}{Titre}{\textcolor{bleu}{Othmane, 20~s}}{Bonjour à tous. Nous sommes Benabdellah Othmane et El Jebbari Adnane. Notre sujet est la régression logistique. Nous l'avons appliquée à une question concrète : prédire si un visiteur va acheter sur un site e-commerce.}
+\diapo{2}{Le problème}{\textcolor{bleu}{Othmane, 50~s}}{Notre jeu de données contient 12\,205 sessions de navigation. Chaque ligne est une visite, décrite par 17 variables : le nombre de pages vues, le temps passé, le mois, le navigateur, etc.
+\par La réponse est binaire : le visiteur achète, ou il n'achète pas.
+\par Retenez un chiffre : seulement 15,6 \% des visites se terminent par un achat. Les classes sont donc déséquilibrées, et cela va guider notre choix de mesures.
+\par Nous ne voulons pas seulement un oui ou un non, nous voulons une probabilité. C'est exactement ce que donne la régression logistique.}
+\diapo{3}{Plan}{\textcolor{bleu}{Othmane, 20~s}}{Nous commençons par l'algorithme et un exemple à la main. Ensuite Adnane présentera les données, le réglage, les résultats et les limites. Je terminerai par notre version NumPy et la conclusion.}
+\diapo{4}{Du score à la probabilité}{\textcolor{bleu}{Othmane, 60~s}}{L'algorithme fonctionne en deux temps. D'abord, on calcule un score z : une somme pondérée des variables, plus une constante. Ce score peut prendre n'importe quelle valeur.
+\par Ensuite, la fonction sigmoïde ramène ce score entre 0 et 1, et on obtient une probabilité. Un score de zéro donne exactement 0,5.
+\par C'est pour cela qu'une régression linéaire ne convient pas : elle pourrait prédire une probabilité négative ou supérieure à 1.
+\par L'avantage, c'est que les coefficients se lisent bien. La cote, c'est p divisé par 1 moins p. Quand une variable augmente d'une unité, la cote est multipliée par exponentielle de w.}
+\diapo{5}{La log-loss}{\textcolor{bleu}{Othmane, 60~s}}{Pour apprendre w et b, on minimise la log-loss. Elle mesure l'écart entre les probabilités prédites et la réalité, et elle punit très fort une erreur commise avec assurance.
+\par On la minimise par descente de gradient. Le gradient se lit simplement : c'est l'erreur, p moins y, multipliée par la variable. On avance dans le sens opposé.
+\par La fonction est convexe, donc on ne peut pas rester bloqué dans un minimum local.
+\par On ajoute enfin une pénalité L2 sur les coefficients. Elle est contrôlée par C : attention, un petit C veut dire une forte pénalité.}
+\diapo{6}{Exemple à la main}{\textcolor{bleu}{Othmane, 75~s}}{Voici une itération complète, calculée à la main. Cinq visiteurs ont vu de 1 à 5 pages. Le troisième et le cinquième ont acheté.
+\par On part de w et b égaux à zéro : toutes les probabilités valent donc 0,5.
+\par On calcule p moins y pour chaque visiteur, puis on multiplie par x. Les sommes valent 0,5 et moins 2. On divise par 5 : les gradients sont moins 0,4 pour w et 0,1 pour b.
+\par On avance dans le sens opposé, avec un pas de 1 : w devient 0,4 et b devient moins 0,1.
+\par On vérifie avec le visiteur 5 : son score vaut 0,7, donc sa probabilité passe de 0,5 à 0,668. Il a bien acheté : le modèle progresse, et le coût baisse de 0,693 à 0,563.}
+\diapo{7}{À convergence}{\textcolor{bleu}{Othmane, 55~s}}{Si on continue jusqu'à la convergence, on obtient w égal à 1,09 et b égal à moins 0,623.
+\par Exponentielle de 1,09 donne environ 3 : chaque page supplémentaire multiplie la cote d'achat par 3. Attention, c'est la cote, pas la probabilité.
+\par La probabilité dépasse 0,5 à partir de 3,57 pages.
+\par Le modèle se trompe sur les visiteurs 3 et 4. Au moins une erreur est inévitable, parce que le visiteur 3 a acheté et pas le visiteur 4.
+\par Je laisse la parole à Adnane pour les données.}
+\diapo{8}{PageValues}{\textcolor{orange}{Adnane, 50~s}}{Merci. Avant de modéliser, nous avons exploré le jeu d'entraînement. Une variable sort du lot : PageValues, la valeur moyenne des pages vues avant une transaction.
+\par Quand elle est nulle, 4 \% des visites finissent par un achat. Quand elle est positive, 56 \%.
+\par Cela nous a donné une idée : une règle très simple, prédire un achat dès que PageValues est positif. Ce sera notre référence exigeante.
+\par On voit aussi un effet du mois, avec un pic à 25 \% en novembre.}
+\diapo{9}{Du CSV au modèle}{\textcolor{orange}{Adnane, 60~s}}{Voici notre chaîne de traitement. On garde 20 \% des données pour le test, et on n'y touche plus.
+\par On applique un logarithme, car les durées et les compteurs sont très étalés. À lui seul, il fait passer l'average precision de 0,637 à 0,683.
+\par Puis on standardise les variables numériques et on encode les catégories en colonnes 0 ou 1.
+\par Tout est dans un pipeline scikit-learn : les transformations sont apprises sur les données d'entraînement seulement, donc sans fuite.
+\par Le tableau résume les paramètres. Nous avons gardé class\_weight à None pour conserver de bonnes probabilités, je vais y revenir.}
+\diapo{10}{Réglage de C}{\textcolor{orange}{Adnane, 55~s}}{Nous avons réglé C par validation croisée à 5 plis, sur dix valeurs. Le critère est l'average precision.
+\par Le meilleur score est obtenu pour C égal à 0,1. Mais la courbe est presque plate, donc nous appliquons la règle d'une erreur standard : à score équivalent, on prend le modèle le plus régularisé. Cela donne 0,01.
+\par Pourquoi ce plateau ? Nous avons 9\,764 sessions pour seulement 52 coefficients. Le modèle surapprend très peu, donc la régularisation change peu de choses.}
+\diapo{11}{Résultats}{\textcolor{orange}{Adnane, 70~s}}{Voici les résultats sur le test, avec deux références.
+\par La classe majoritaire a 84,4 \% d'exactitude sans trouver un seul achat. L'exactitude est donc trompeuse ici.
+\par Nous regardons plutôt le F1, qui équilibre précision et rappel, et l'average precision, qui résume tous les seuils.
+\par Notre modèle trouve 289 achats sur 382, avec 183 fausses alertes. Son F1 est de 0,677 et son average precision de 0,692.
+\par Le seuil de décision est de 0,24 et non 0,5. Nous l'avons choisi sur l'entraînement, jamais sur le test.
+\par Mais regardez la règle simple : son F1 est de 0,670, presque le même.}
+\diapo{12}{La règle simple}{\textcolor{orange}{Adnane, 75~s}}{C'est notre résultat le plus important. Nous avons vérifié cet écart par bootstrap, c'est-à-dire en rééchantillonnant 1\,000 fois le jeu de test.
+\par Pour le F1, l'intervalle contient zéro : l'écart n'est pas significatif. Pour décider oui ou non, une règle d'une ligne fait presque aussi bien que notre modèle.
+\par On le voit sur le graphique : le point de la règle est posé sur la courbe du modèle.
+\par Alors, à quoi sert le modèle ? La règle ne donne que ce point. Le modèle donne toute la courbe. Si une action commerciale coûte cher, on vise la précision. Si elle est gratuite, on vise le rappel.}
+\diapo{13}{Calibration}{\textcolor{orange}{Adnane, 55~s}}{Le deuxième intérêt, ce sont les probabilités. Ce graphique compare la probabilité prédite et le taux d'achat réel. Plus on est proche de la diagonale, mieux c'est.
+\par Notre modèle, en bleu, la suit globalement, avec une légère sous-estimation autour de 0,3.
+\par En orange, le même modèle avec des classes rééquilibrées, une option souvent conseillée. Le F1 ne change presque pas, mais la probabilité moyenne double : 0,328 au lieu de 0,156.
+\par Mieux vaut donc déplacer le seuil.}
+\diapo{14}{Limites sur nos données}{\textcolor{orange}{Adnane, 60~s}}{Première limite : PageValues. Cette variable dépend des transactions. Si on ne la connaît qu'après l'achat, elle contient une partie de la réponse. Nos données ne permettent pas de trancher. Sans elle, l'average precision tombe de 0,692 à 0,349. C'est notre estimation prudente pour un usage en temps réel.
+\par Deuxième limite : la linéarité. Un gradient boosting atteint 0,759, car il capte des seuils et des interactions.
+\par Troisième limite : les données viennent d'un seul site, sur une seule année.}
+\diapo{15}{Quand l'utiliser}{\textcolor{orange}{Adnane, 55~s}}{De façon générale, la régression logistique est un bon choix quand on a besoin d'une probabilité, quand il faut expliquer la décision, ou comme premier modèle de référence.
+\par On l'évite quand les relations sont très non linéaires, ou sur des images et du texte bruts.
+\par Il y a aussi un piège : si les classes sont parfaitement séparables, les coefficients partent à l'infini. Nous l'avons vérifié sur quatre points : w passe de 1 à 12 quand on retire presque toute la pénalité. La régularisation règle ce problème. Je redonne la parole à Othmane.}
+\diapo{16}{Bonus NumPy}{\textcolor{bleu}{Othmane, 60~s}}{Merci. Pour le bonus, nous avons recodé l'algorithme avec NumPy seul. Ces cinq lignes sont exactement l'itération que nous avons faite à la main, avec la pénalité en plus : on calcule l'erreur, les deux gradients, puis la mise à jour.
+\par Le résultat est le même que scikit-learn : les coefficients diffèrent de moins de 0,0001 et toutes les prédictions sont identiques. C'est normal, le problème est convexe.
+\par La différence, c'est la vitesse : 3\,037 itérations contre 39. Scikit-learn utilise L-BFGS, qui tient compte aussi de la courbure.}
+\diapo{17}{Conclusion}{\textcolor{bleu}{Othmane, 45~s}}{Pour conclure, trois idées. La régression logistique donne des probabilités globalement fiables et des coefficients lisibles.
+\par Pour une décision oui ou non, elle ne bat pas significativement une règle à une variable. Sans cette référence, nous aurions cru notre modèle excellent.
+\par Enfin, tout dépend beaucoup de PageValues, dont il faut vérifier la disponibilité en temps réel.
+\par La suite logique serait de tester le modèle sur une période plus récente.}
+\diapo{18}{Merci}{\textcolor{bleu}{Othmane, 10~s}}{Merci de votre attention. Nous sommes prêts à répondre à vos questions.}
+\diapo{19}{Annexe : gradient}{si on nous le demande}{À montrer si on demande d'où vient le gradient. On dérive par étapes : la dérivée de la sigmoïde vaut p(1 - p), et tout se simplifie pour donner p moins y. La hessienne est semi-définie positive car p(1 - p) est toujours positif : c'est la preuve de la convexité.}
+\diapo{20}{Annexe : coefficients}{si on nous le demande}{À montrer si on demande quelles variables comptent. Exemple de lecture : novembre multiplie la cote d'achat par 1,70 par rapport à août. Ce sont des associations, pas des causes. BounceRates et ExitRates sont très corrélées (0,91), donc elles se partagent leur effet.}
+\diapo{21}{Annexe : mesures}{si on nous le demande}{À montrer si on demande la matrice de confusion ou d'autres mesures. Vérification de la précision : 289 / (289 + 183) = 0,612. Vérification du rappel : 289 / (289 + 93) = 0,757.}
+\diapo{22}{Références}{si on nous le demande}{Deux références à connaître : Cox (1958), qui a formalisé la méthode, et van den Goorbergh et al. (2022), sur le rééquilibrage des classes.}
+\newpage
+{\Large\bfseries\color{bleu} Questions probables}\par\vspace{10pt}
+\question{Pourquoi parle-t-on de \og régression \fg{} alors qu'on classe ?}{Parce que le modèle prédit une quantité continue, une probabilité, et que c'est le logit qui est une fonction linéaire des variables. Le classement vient après, quand on applique un seuil.}
+\question{Pourquoi la log-loss et pas l'erreur quadratique ?}{La log-loss vient directement du maximum de vraisemblance et elle est convexe. Avec la sigmoïde, l'erreur quadratique ne l'est plus : la descente de gradient pourrait se bloquer.}
+\question{La cote est multipliée par 3 : la probabilité aussi ?}{Non. Entre 3 et 4 pages, la probabilité passe de 0,349 à 0,615. La cote passe de 0,54 à 1,60, donc elle est bien multipliée par 2,98.}
+\question{Dans l'exemple, un seuil entre 2 et 3 pages ne ferait qu'une erreur. Pourquoi le modèle en fait-il deux ?}{Parce qu'il minimise la log-loss, pas le nombre d'erreurs.}
+\question{Pourquoi C = 0,01 alors que 0,1 a un meilleur score ?}{L'écart (0,6802 contre 0,6845) est inférieur à une erreur standard. À performance équivalente, on prend le modèle le plus régularisé, donc le plus stable.}
+\question{Pourquoi L2 et pas L1 ?}{L2 est stable quand des variables sont corrélées, comme BounceRates et ExitRates. L1 mettrait des coefficients à zéro, ce qui sert à sélectionner des variables. Nous ne l'avons pas testée.}
+\question{Que veulent dire votre précision et votre rappel ?}{Précision de 0,612 : sur 100 achats annoncés, environ 61 sont réels. Rappel de 0,757 : sur 100 achats réels, on en trouve environ 76.}
+\question{Pourquoi l'average precision plutôt que ROC-AUC ?}{La classe positive est rare. La courbe ROC compte les nombreux vrais négatifs et peut paraître optimiste. L'average precision se concentre sur les achats. Notre ROC-AUC est de 0,919.}
+\question{Comment évitez-vous la fuite de données ?}{Le test est mis de côté dès le début. Les transformations sont dans un pipeline, donc apprises sur les plis d'entraînement. Le seuil est choisi sur des prédictions hors pli. Et nous avons retiré les 125 doublons.}
+\question{Qu'est-ce que le bootstrap ?}{On tire au hasard, avec remise, un nouveau jeu de test de même taille, 1\,000 fois. On recalcule l'écart à chaque fois. Les 95 \% de valeurs centrales donnent l'intervalle.}
+\question{Le gradient boosting est meilleur : pourquoi ne pas l'utiliser ?}{Si seule la performance compte, il faudrait l'utiliser. La régression logistique reste plus simple à expliquer et sert de référence. Ici, notre sujet était de l'étudier.}
+\question{Et s'il y a plus de deux classes ?}{On remplace la sigmoïde par la fonction softmax : c'est la régression logistique multinomiale. Scikit-learn la gère directement.}
+\end{document}
